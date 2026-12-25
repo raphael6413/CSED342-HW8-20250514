@@ -16,7 +16,7 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.175312103386219 | 8.028168837679194 | 4902400 |
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
@@ -124,17 +124,29 @@ For Problem 3, use `model_refined.py` to implement your improved model and `mode
 
 Keep your completed Problem 2 implementation in `model.py` unchanged so that you can compare it with your improved model.
 
+It's for reproduce my result.
 ```bash
-python train.py --module model_refined --out runs/refinement --device auto
-python evaluate.py --module model_refined --checkpoint runs/refinement/best.pt --split val
+python train.py --module model_refined_lr --lr 0.0005 --out runs/reproduce_lr_0005 --device auto
+python evaluate.py --module model_refined_lr --checkpoint runs/reproduce_lr_0005/best.pt --split val
+
+python train.py --module model_refined --lr 0.0005 --out runs/reproduce_rope --device auto
+python evaluate.py --module model_refined --checkpoint runs/reproduce_rope/best.pt --split val
 ```
+
 
 Keep the optional model within 5M parameters and use the same dataset and evaluation procedure, including the fixed BPE tokenizer with vocabulary size 512 and context length 128. If you attempt Problem 3, briefly explain each method you tried, why you chose it, and what the results show. Compare measured validation PPL and parameter counts with the baseline model (Problem 2), and cite any resources used. Optional results do not replace the required result table.
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.175312103386219 | 4902400 |
+| Your experiment(lr) | 6.602594876190513 | 4902400 |
+| Your experiment(RoPE + lr) | 6.022137670693807 | 4869632 |
+
+The learning rate was increased from 0.0003 to 0.0005 while keeping the other training settings unchanged. The validation perplexity decreased from 8.1753 to 6.6026.
+
+The learned positional embeddings were replaced with RoPE, which applies position-dependent rotations to the Query and Key vectors in self-attention. With the learning rate fixed at 0.0005, validation perplexity decreased from 6.6026 to 6.0221. The parameter count also decreased from 4,902,400 to 4,869,632.
+
+Both experiments improved validation perplexity compared with the baseline. The RoPE model achieved the best result, reducing validation perplexity by approximately 26.34% relative to the baseline. These results suggest that learning rate adjustment and positional encoding changes can improve the performance of the small GPT model.
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
