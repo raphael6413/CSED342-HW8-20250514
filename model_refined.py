@@ -54,7 +54,43 @@ class CausalSelfAttention(nn.Module):
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # Copy your implementation of 2a from model.py or implement an alternative.
-        raise NotImplementedError("Implement attention for Problem 3")
+        positions = torch.arange(length, device=x.device, dtype=torch.float32)
+
+        inv_freq = 1.0 / (
+            10000.0 ** (
+                torch.arange(
+                    0, self.head_dim, 2,
+                    device=x.device,
+                    dtype=torch.float32
+                ) / self.head_dim
+            )
+        )
+
+        angles = torch.outer(positions, inv_freq)
+
+        cos = angles.cos().to(q.dtype)[None, None, :, :]
+        sin = angles.sin().to(q.dtype)[None, None, :, :]
+
+        def apply_rope(t):
+            even = t[..., 0::2]
+            odd = t[..., 1::2]
+
+            rotated = torch.stack(
+                (
+                    even * cos - odd * sin,
+                    even * sin + odd * cos
+                ),
+                dim=-1
+            )
+
+            return rotated.flatten(-2)
+        q = apply_rope(q)
+        k = apply_rope(k)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        scores = scores.masked_fill(~mask, float("-inf"))
+        attn_weights = F.softmax(scores, dim=-1)
+        attn_weights = self.attn_dropout(attn_weights)
+        out = attn_weights @ v
         out = out.transpose(1, 2).reshape(batch_size, length, embedding_size)
         return self.resid_dropout(self.c_proj(out))
 
@@ -82,7 +118,9 @@ class Block(nn.Module):
     def forward(self, x):
         """Transformer block."""
         # Copy your implementation of 2b from model.py or implement an alternative.
-        raise NotImplementedError("Implement Transformer block for Problem 3")
+        x = self.ln_1(x + self.attn(x))
+        x = self.ln_2(x + self.mlp(x))
+        return x
 
 
 class GPT(nn.Module):
@@ -90,7 +128,6 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         # Unembedding: map each embedding to scores for the vocabulary.
@@ -113,11 +150,13 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
         token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
         # Copy your implementation of 2c from model.py or implement an alternative.
-        raise NotImplementedError("Implement GPT forward for Problem 3")
+        x = self.drop(token_embeddings)
+        for block in self.blocks:
+            x = block(x)
+        logits = self.lm_head(x)
+        return logits
 
     def num_parameters(self):
         return sum(parameter.numel() for parameter in self.parameters())
@@ -131,7 +170,7 @@ def causal_lm_loss(logits, targets):
     scores = logits.reshape(-1, logits.shape[-1])
     correct_tokens = targets.reshape(-1)
     # Copy your implementation of 2d from model.py or implement an alternative.
-    raise NotImplementedError("Implement next-token loss for Problem 3")
+    return F.cross_entropy(scores, correct_tokens)
 
 
 def train_step(model, optimizer, x, y, grad_clip=1.0):
@@ -169,7 +208,10 @@ def generate(model, idx, max_new_tokens, temperature=0.0, top_k=None, generator=
         for _ in range(max_new_tokens):
             context = idx[:, -model.config.block_size:]
             # Copy your implementation of 2e from model.py or implement an alternative.
-            raise NotImplementedError("Implement text generation for Problem 3")
+            logits = model(context)
+            next_token_logits = logits[:, -1, :]
+            next_token = select_next_token(next_token_logits, temperature=temperature, top_k=top_k, generator=generator)
+            idx = torch.cat((idx, next_token), dim=1)
         return idx
     finally:
         model.train(was_training)
